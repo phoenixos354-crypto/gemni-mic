@@ -4,6 +4,7 @@ const toggleMicBtn = document.getElementById("toggleMicBtn");
 const muteBtn = document.getElementById("muteBtn");
 const liveBadge = document.getElementById("liveBadge");
 const liveStatusText = document.getElementById("liveStatusText");
+const latencyVal = document.getElementById("latencyVal");
 const meterFill = document.getElementById("meterFill");
 const levelLabel = document.getElementById("levelLabel");
 
@@ -41,10 +42,14 @@ let currentStream = null;
 let sourceNode = null;
 let bassFilter = null;
 let trebleFilter = null;
-let compressorNode = null;
 let micGainNode = null;
 
+// Jalur Dry (Zero-Lookahead Bypass agar vokal langsung keluar tanpa tertahan compressor)
 let dryGainNode = null;
+
+// Jalur Efek (Reverb + Echo)
+let fxSendGain = null;
+let fxLimiter = null;
 let convolverNode = null;
 let reverbWetGain = null;
 
@@ -62,17 +67,15 @@ let animationId = null;
 let isMicActive = false;
 let isMuted = false;
 
-// Cache Impulse Response agar pergantian ruangan instan & mulus
 const irCache = {};
 
-// Konfigurasi Preset Vokal
 const PRESETS = {
   karaoke: {
     reverbType: "hall",
     reverbMix: 28,
-    echoMix: 22,
-    echoTime: 230,
-    echoFeedback: 28,
+    echoMix: 20,
+    echoTime: 220,
+    echoFeedback: 26,
     bassGain: 2,
     trebleGain: 3,
   },
@@ -114,7 +117,6 @@ const PRESETS = {
   },
 };
 
-// Membuat simulasi Impulse Response (IR) akustik ruangan secara matematis
 function getImpulseResponse(ctx, type) {
   if (type === "none") return null;
   const cacheKey = `${ctx.sampleRate}_${type}`;
@@ -153,19 +155,13 @@ function getImpulseResponse(ctx, type) {
     for (let i = 0; i < length; i++) {
       const t = i / sampleRate;
       const progress = i / length;
-
-      // White noise dasar
       let sample = Math.random() * 2 - 1;
-
-      // Amplop peluruhan (decay)
       let envelope = Math.pow(1 - progress, decay);
 
-      // Efek bloom (suara mengembang) khusus gereja
       if (type === "church" && t < 0.06) {
         envelope *= t / 0.06;
       }
 
-      // Pantulan tebing berjarak khusus lembah (valley)
       if (type === "valley") {
         const taps = [0.14, 0.31, 0.52, 0.79, 1.12];
         let tapBoost = 0.35;
@@ -178,7 +174,6 @@ function getImpulseResponse(ctx, type) {
         envelope *= tapBoost;
       }
 
-      // Low-pass ringan agar gema terdengar hangat dan tidak menusuk telinga
       const raw = sample * envelope;
       lpState = lpState + 0.35 * (raw - lpState);
       data[i] = lpState * outputScale;
@@ -189,7 +184,6 @@ function getImpulseResponse(ctx, type) {
   return impulse;
 }
 
-// Memuat daftar perangkat mikrofon (bawaan laptop / USB / jack eksternal)
 async function loadMicrophones(activeDeviceId = "") {
   const devices = await navigator.mediaDevices.enumerateDevices();
   const audioInputs = devices.filter((d) => d.kind === "audioinput");
@@ -209,35 +203,48 @@ async function loadMicrophones(activeDeviceId = "") {
   micSelect.disabled = false;
 }
 
-// Memulai pemrosesan audio vokal real-time
 async function startMic() {
   stopMic(false);
 
+  // Matikan WebRTC APM secara default agar browser menggunakan jalur raw hardware berlatensi terendah
   const constraints = {
     audio: {
       deviceId: micSelect.value ? { exact: micSelect.value } : undefined,
       autoGainControl: agcToggle.checked,
       noiseSuppression: noiseToggle.checked,
       echoCancellation: aecToggle.checked,
+      channelCount: 1,
+      sampleRate: 48000,
+      latency: 0,
     },
   };
 
   try {
     currentStream = await navigator.mediaDevices.getUserMedia(constraints);
     const track = currentStream.getAudioTracks()[0];
-    const activeId = track?.getSettings()?.deviceId || "";
-    await loadMicrophones(activeId);
+    const settings = track?.getSettings?.() || {};
+    await loadMicrophones(settings.deviceId || "");
 
+    const targetRate = settings.sampleRate || 48000;
     audioCtx = new (window.AudioContext || window.webkitAudioContext)({
-      latencyHint: "interactive",
+      latencyHint: 0,
+      sampleRate: targetRate,
     });
     if (audioCtx.state === "suspended") {
       await audioCtx.resume();
     }
 
+    // Tampilkan info latensi hardware browser
+    const totalLatencySec = (audioCtx.baseLatency || 0) + (audioCtx.outputLatency || 0);
+    if (totalLatencySec > 0) {
+      latencyVal.textContent = `${Math.round(totalLatencySec * 1000)} ms`;
+    } else {
+      latencyVal.textContent = "Ultra-Low";
+    }
+
     sourceNode = audioCtx.createMediaStreamSource(currentStream);
 
-    // 1. EQ Vokal (Bass & Treble)
+    // 1. EQ Cepat Tanpa Lookahead (BiquadFilter = 0-sample latency)
     bassFilter = audioCtx.createBiquadFilter();
     bassFilter.type = "lowshelf";
     bassFilter.frequency.value = 200;
@@ -246,26 +253,27 @@ async function startMic() {
     trebleFilter.type = "highshelf";
     trebleFilter.frequency.value = 3400;
 
-    // 2. Limiter/Compressor halus agar teriakan nada tinggi tidak pecah di sound system
-    compressorNode = audioCtx.createDynamicsCompressor();
-    compressorNode.threshold.value = -14;
-    compressorNode.knee.value = 12;
-    compressorNode.ratio.value = 4;
-    compressorNode.attack.value = 0.005;
-    compressorNode.release.value = 0.15;
-
-    // 3. Gain Utama Mic
+    // 2. Gain Utama Mic
     micGainNode = audioCtx.createGain();
 
-    // 4. Jalur Dry (Suara langsung)
+    // 3. Jalur DRY LANGSUNG (Bypass compressor lookahead agar suara vokal langsung keluar seketika)
     dryGainNode = audioCtx.createGain();
     dryGainNode.gain.value = 1.0;
 
-    // 5. Jalur Gema Ruangan (Reverb Convolver)
+    // 4. Jalur Efek (Reverb & Echo diberi limiter agar pantulan gema tidak pecah)
+    fxSendGain = audioCtx.createGain();
+    fxSendGain.gain.value = 1.0;
+
+    fxLimiter = audioCtx.createDynamicsCompressor();
+    fxLimiter.threshold.value = -12;
+    fxLimiter.knee.value = 10;
+    fxLimiter.ratio.value = 4;
+    fxLimiter.attack.value = 0.003;
+    fxLimiter.release.value = 0.12;
+
     convolverNode = audioCtx.createConvolver();
     reverbWetGain = audioCtx.createGain();
 
-    // 6. Jalur Echo Penyanyi (Delay + Lowpass + Feedback)
     delayNode = audioCtx.createDelay(1.5);
     echoToneFilter = audioCtx.createBiquadFilter();
     echoToneFilter.type = "lowpass";
@@ -273,7 +281,7 @@ async function startMic() {
     echoFeedbackGain = audioCtx.createGain();
     echoWetGain = audioCtx.createGain();
 
-    // 7. Master Output ke Sound System Laptop & Meter
+    // 5. Master Output
     masterOutGain = audioCtx.createGain();
     masterOutGain.gain.value = 1.0;
 
@@ -282,35 +290,36 @@ async function startMic() {
 
     recordDestNode = audioCtx.createMediaStreamDestination();
 
-    // Merangkai jalur DSP
+    // Rangkaian Jalur Sinyal:
+    // Mic -> EQ -> Master Mic Gain
     sourceNode.connect(bassFilter);
     bassFilter.connect(trebleFilter);
-    trebleFilter.connect(compressorNode);
-    compressorNode.connect(micGainNode);
+    trebleFilter.connect(micGainNode);
 
-    // Cabang Dry
+    // Cabang 1: Dry Direct (Zero-Lookahead) -> Speaker
     micGainNode.connect(dryGainNode);
     dryGainNode.connect(masterOutGain);
 
-    // Cabang Reverb (Gema)
-    micGainNode.connect(convolverNode);
+    // Cabang 2: Efek -> Limiter -> Reverb & Echo -> Speaker
+    micGainNode.connect(fxSendGain);
+    fxSendGain.connect(fxLimiter);
+
+    fxLimiter.connect(convolverNode);
     convolverNode.connect(reverbWetGain);
     reverbWetGain.connect(masterOutGain);
 
-    // Cabang Echo
-    micGainNode.connect(delayNode);
+    fxLimiter.connect(delayNode);
     delayNode.connect(echoToneFilter);
     echoToneFilter.connect(echoWetGain);
     echoWetGain.connect(masterOutGain);
     echoToneFilter.connect(echoFeedbackGain);
     echoFeedbackGain.connect(delayNode);
 
-    // Output Akhir -> Speaker Laptop / Sound System
+    // Output Akhir
     masterOutGain.connect(analyserNode);
     masterOutGain.connect(audioCtx.destination);
     masterOutGain.connect(recordDestNode);
 
-    // Terapkan nilai slider terkini
     applyAllParameters();
 
     isMicActive = true;
@@ -325,7 +334,6 @@ async function startMic() {
   }
 }
 
-// Menghentikan mikrofon dan membersihkan node
 function stopMic(resetUI = true) {
   if (activeRecorder && activeRecorder.state === "recording") {
     activeRecorder.stop();
@@ -348,13 +356,13 @@ function stopMic(resetUI = true) {
   if (resetUI) {
     isMicActive = false;
     isMuted = false;
+    latencyVal.textContent = "- ms";
     updateStatusUI();
     meterFill.style.width = "0%";
     levelLabel.textContent = "Siap";
   }
 }
 
-// Sinkronisasi seluruh parameter slider ke Web Audio nodes
 function applyAllParameters() {
   const vol = Number(micVolume.value);
   const revType = reverbType.value;
@@ -377,30 +385,27 @@ function applyAllParameters() {
   const now = audioCtx.currentTime;
 
   const targetMicGain = isMuted ? 0 : vol / 100;
-  micGainNode.gain.setTargetAtTime(targetMicGain, now, 0.015);
+  micGainNode.gain.setTargetAtTime(targetMicGain, now, 0.01);
 
-  bassFilter.gain.setTargetAtTime(bass, now, 0.02);
-  trebleFilter.gain.setTargetAtTime(treble, now, 0.02);
+  bassFilter.gain.setTargetAtTime(bass, now, 0.015);
+  trebleFilter.gain.setTargetAtTime(treble, now, 0.015);
 
-  // Update Impulse Response Reverb
   if (revType === "none") {
     convolverNode.buffer = null;
-    reverbWetGain.gain.setTargetAtTime(0, now, 0.02);
+    reverbWetGain.gain.setTargetAtTime(0, now, 0.015);
   } else {
     const ir = getImpulseResponse(audioCtx, revType);
     if (convolverNode.buffer !== ir) {
       convolverNode.buffer = ir;
     }
-    reverbWetGain.gain.setTargetAtTime((revMix / 100) * 1.4, now, 0.02);
+    reverbWetGain.gain.setTargetAtTime((revMix / 100) * 1.4, now, 0.015);
   }
 
-  // Update Echo
-  delayNode.delayTime.setTargetAtTime(eTime / 1000, now, 0.02);
-  echoWetGain.gain.setTargetAtTime((eMix / 100) * 1.1, now, 0.02);
-  echoFeedbackGain.gain.setTargetAtTime(eFeed / 100, now, 0.02);
+  delayNode.delayTime.setTargetAtTime(eTime / 1000, now, 0.015);
+  echoWetGain.gain.setTargetAtTime((eMix / 100) * 1.1, now, 0.015);
+  echoFeedbackGain.gain.setTargetAtTime(eFeed / 100, now, 0.015);
 }
 
-// Perbarui tampilan tombol & badge status
 function updateStatusUI() {
   toggleMicBtn.textContent = isMicActive ? "Matikan Mic" : "Nyalakan Mic";
   toggleMicBtn.classList.toggle("active", isMicActive);
@@ -419,11 +424,10 @@ function updateStatusUI() {
     liveStatusText.textContent = "Mic Di-Mute";
   } else {
     liveBadge.classList.add("live");
-    liveStatusText.textContent = "Live ke Output Audio";
+    liveStatusText.textContent = "Live Low-Latency";
   }
 }
 
-// Visualisasi VU Meter Real-time
 function renderMeter() {
   if (!analyserNode) return;
   const bufferLength = analyserNode.fftSize;
@@ -461,7 +465,6 @@ function renderMeter() {
   loop();
 }
 
-// Terapkan preset vokal
 function applyPreset(presetKey) {
   const cfg = PRESETS[presetKey];
   if (!cfg) return;
@@ -481,7 +484,6 @@ function applyPreset(presetKey) {
   applyAllParameters();
 }
 
-// Event Listeners
 toggleMicBtn.addEventListener("click", () => {
   if (isMicActive) {
     stopMic(true);
@@ -497,7 +499,6 @@ muteBtn.addEventListener("click", () => {
   updateStatusUI();
 });
 
-// Pintasan keyboard 'M' untuk Mute cepat saat bernyanyi
 document.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
   if (e.key.toLowerCase() === "m" && isMicActive) {
@@ -507,11 +508,9 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Update semua slider secara real-time
 [micVolume, reverbType, reverbMix, echoMix, echoTime, echoFeedback, bassGain, trebleGain].forEach(
   (el) => {
     el.addEventListener("input", () => {
-      // Hapus highlight preset jika user mengubah parameter manual
       if (el !== micVolume) {
         presetButtons.forEach((b) => b.classList.remove("active"));
       }
@@ -524,14 +523,12 @@ presetButtons.forEach((btn) => {
   btn.addEventListener("click", () => applyPreset(btn.dataset.preset));
 });
 
-// Restart mic saat ganti perangkat atau toggle pemrosesan browser
 [micSelect, agcToggle, noiseToggle, aecToggle].forEach((el) => {
   el.addEventListener("change", () => {
     if (isMicActive) startMic();
   });
 });
 
-// Rekam cek suara 5 detik
 testRecordBtn.addEventListener("click", () => {
   if (!recordDestNode) return;
 

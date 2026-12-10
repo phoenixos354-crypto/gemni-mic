@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Karaoke Vocal Mixer — Gema, Echo & Mic Control</title>
+  <title>Karaoke Vocal Mixer v2 — Ultra-Low Latency</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -13,13 +13,18 @@
       <div class="brand">
         <div class="brand-icon" aria-hidden="true">🎤</div>
         <div>
-          <h1>Karaoke Vocal Mixer</h1>
-          <p class="subtitle">Pengolah vokal real-time untuk pendamping YouTube Karaoke</p>
+          <h1>Karaoke Vocal Mixer <span class="ver-tag">Low-Latency</span></h1>
+          <p class="subtitle">Pengolah vokal real-time tanpa jeda untuk YouTube Karaoke</p>
         </div>
       </div>
-      <div class="status-pill" id="liveBadge">
-        <span class="dot"></span>
-        <span id="liveStatusText">Mic Mati</span>
+      <div class="status-group">
+        <div class="latency-pill" id="latencyBadge" title="Estimasi jeda driver audio browser">
+          Jeda Sistem: <strong id="latencyVal">- ms</strong>
+        </div>
+        <div class="status-pill" id="liveBadge">
+          <span class="dot"></span>
+          <span id="liveStatusText">Mic Mati</span>
+        </div>
       </div>
     </header>
 
@@ -55,9 +60,9 @@
       <div class="slider-block highlight-block">
         <div class="row-between">
           <label for="micVolume"><strong>Volume Utama Mic</strong> (Seimbangkan dengan YouTube)</label>
-          <span id="micVolumeVal" class="value-badge">120%</span>
+          <span id="micVolumeVal" class="value-badge">125%</span>
         </div>
-        <input type="range" id="micVolume" min="0" max="250" value="120" step="1" />
+        <input type="range" id="micVolume" min="0" max="250" value="125" step="1" />
         <div class="scale-labels">
           <span>0% (Senyap)</span>
           <span>100% (Normal)</span>
@@ -134,25 +139,25 @@
         <div class="slider-block">
           <div class="row-between">
             <label for="echoMix">Volume Echo</label>
-            <span id="echoMixVal" class="value-badge">22%</span>
+            <span id="echoMixVal" class="value-badge">20%</span>
           </div>
-          <input type="range" id="echoMix" min="0" max="100" value="22" step="1" />
+          <input type="range" id="echoMix" min="0" max="100" value="20" step="1" />
         </div>
 
         <div class="slider-block">
           <div class="row-between">
             <label for="echoTime">Jeda Pantulan (Delay)</label>
-            <span id="echoTimeVal" class="value-badge">230 ms</span>
+            <span id="echoTimeVal" class="value-badge">220 ms</span>
           </div>
-          <input type="range" id="echoTime" min="80" max="550" value="230" step="10" />
+          <input type="range" id="echoTime" min="80" max="550" value="220" step="10" />
         </div>
 
         <div class="slider-block">
           <div class="row-between">
             <label for="echoFeedback">Panjang Ulangan Echo</label>
-            <span id="echoFeedbackVal" class="value-badge">28%</span>
+            <span id="echoFeedbackVal" class="value-badge">26%</span>
           </div>
-          <input type="range" id="echoFeedback" min="0" max="65" value="28" step="1" />
+          <input type="range" id="echoFeedback" min="0" max="65" value="26" step="1" />
         </div>
       </section>
     </div>
@@ -160,7 +165,8 @@
     <!-- Tone Vokal & Pengaturan Lanjutan -->
     <section class="card">
       <div class="section-header">
-        <h2>Karakter Vokal & Pengaturan Mic</h2>
+        <h2>Karakter Vokal & Mode Anti-Delay</h2>
+        <span class="hint">Semua filter browser dimatikan agar bebas jeda</span>
       </div>
 
       <div class="two-col">
@@ -182,17 +188,17 @@
       </div>
 
       <div class="toggles-row">
-        <label class="toggle-chip" title="Matikan saat menyanyi agar volume tidak naik-turun otomatis">
+        <label class="toggle-chip" title="Biarkan MATI agar tidak menambah delay buffer">
+          <input type="checkbox" id="noiseToggle" />
+          <span>Peredam Desis Browser <em>(+delay)</em></span>
+        </label>
+        <label class="toggle-chip" title="Biarkan MATI agar volume vokal stabil dan bebas delay">
           <input type="checkbox" id="agcToggle" />
-          <span>Auto-Gain Browser</span>
+          <span>Auto-Gain Browser <em>(+delay)</em></span>
         </label>
-        <label class="toggle-chip" title="Mengurangi suara kipas/desis ruangan">
-          <input type="checkbox" id="noiseToggle" checked />
-          <span>Peredam Desis</span>
-        </label>
-        <label class="toggle-chip" title="Aktifkan hanya jika suara mic terputus-putus saat speaker keras">
+        <label class="toggle-chip" title="Biarkan MATI saat menyanyi">
           <input type="checkbox" id="aecToggle" />
-          <span>Echo Cancellation Browser</span>
+          <span>Echo Cancellation Browser <em>(+delay)</em></span>
         </label>
       </div>
 
@@ -207,13 +213,13 @@
       </div>
     </section>
 
-    <!-- Panduan Singkat Sound System -->
+    <!-- Panduan Anti-Delay -->
     <footer class="tips-box">
-      <strong>Tips Nyanyi ke Sound System:</strong>
+      <strong>Checklist Agar Suara Benar-Benar Tanpa Delay di Laptop:</strong>
       <ul>
-        <li>Buka <strong>YouTube Karaoke</strong> di tab sebelah, lalu atur volume video YouTube sekitar 60%–80% agar menyatu dengan slider <strong>Volume Utama Mic</strong>.</li>
-        <li>Gunakan <strong>kabel AUX 3.5mm / RCA</strong> dari laptop ke speaker aktif (hindari Bluetooth agar suara tidak telat/delay).</li>
-        <li>Arahkan mikrofon membelakangi speaker dan tekan tombol <strong>Mute (M)</strong> saat jeda lagu untuk mencegah dengung (<em>feedback</em>).</li>
+        <li><strong>Matikan Audio Enhancements Windows:</strong> Buka <em>Settings &gt; System &gt; Sound &gt; Properties Speaker &amp; Mic</em>, lalu ubah <strong>Audio enhancements</strong> menjadi <strong>Off</strong> (efek bawaan Realtek/Dolby sering menyebabkan delay 50–100 ms).</li>
+        <li><strong>Samakan Sample Rate (48000 Hz):</strong> Pastikan format input Mic dan output Speaker sama-sama di <strong>48000 Hz</strong> agar Windows tidak melakukan konversi ulang yang memperlambat suara.</li>
+        <li><strong>Wajib Kabel:</strong> Gunakan kabel AUX/RCA ke sound system (jangan Bluetooth).</li>
       </ul>
     </footer>
   </main>
