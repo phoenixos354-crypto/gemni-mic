@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karaoke Vocal Mixer — Gema, Echo & Mic Control</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🎤</div>
+        <div>
+          <h1>Karaoke Vocal Mixer</h1>
+          <p class="subtitle">Pengolah vokal real-time untuk pendamping YouTube Karaoke</p>
+        </div>
+      </div>
+      <div class="status-pill" id="liveBadge">
+        <span class="dot"></span>
+        <span id="liveStatusText">Mic Mati</span>
+      </div>
+    </header>
+
+    <!-- Kontrol Utama & VU Meter -->
+    <section class="card hero-card">
+      <div class="mic-row">
+        <div class="input-group">
+          <label for="micSelect">Pilih Perangkat Mikrofon (Laptop / Mic Eksternal)</label>
+          <select id="micSelect" disabled>
+            <option value="">Klik "Nyalakan Mic" untuk mendeteksi mikrofon...</option>
+          </select>
+        </div>
+        <div class="primary-buttons">
+          <button id="toggleMicBtn" class="btn btn-start">Nyalakan Mic</button>
+          <button id="muteBtn" class="btn btn-mute" disabled title="Pintasan keyboard: tombol M">
+            Mute
+          </button>
+        </div>
+      </div>
+
+      <!-- VU Meter -->
+      <div class="meter-section">
+        <div class="row-between">
+          <span class="label-sm">Level Output Vokal ke Sound System</span>
+          <span id="levelLabel" class="level-tag">Siap</span>
+        </div>
+        <div class="meter-track">
+          <div id="meterFill" class="meter-fill"></div>
+        </div>
+      </div>
+
+      <!-- Master Volume Mic -->
+      <div class="slider-block highlight-block">
+        <div class="row-between">
+          <label for="micVolume"><strong>Volume Utama Mic</strong> (Seimbangkan dengan YouTube)</label>
+          <span id="micVolumeVal" class="value-badge">120%</span>
+        </div>
+        <input type="range" id="micVolume" min="0" max="250" value="120" step="1" />
+        <div class="scale-labels">
+          <span>0% (Senyap)</span>
+          <span>100% (Normal)</span>
+          <span>180% (Kencang)</span>
+          <span>250% (Maks)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Preset Cepat Suasana -->
+    <section class="card">
+      <div class="section-header">
+        <h2>Preset Suara Penyanyi</h2>
+        <span class="hint">Klik sekali untuk setelan instan</span>
+      </div>
+      <div class="preset-grid" id="presetGrid">
+        <button class="preset-btn active" data-preset="karaoke">
+          <span class="preset-title">🎶 Karaoke Pop</span>
+          <span class="preset-desc">Aula ringan + echo halus</span>
+        </button>
+        <button class="preset-btn" data-preset="church">
+          <span class="preset-title">⛪ Gema Gereja</span>
+          <span class="preset-desc">Megah, panjang & syahdu</span>
+        </button>
+        <button class="preset-btn" data-preset="valley">
+          <span class="preset-title">🏔️ Gema Lembah</span>
+          <span class="preset-desc">Pantulan luas & dalam</span>
+        </button>
+        <button class="preset-btn" data-preset="concert">
+          <span class="preset-title">🏟️ Panggung Konser</span>
+          <span class="preset-desc">Vokal tebal & bertenaga</span>
+        </button>
+        <button class="preset-btn" data-preset="dry">
+          <span class="preset-title">🎙️ Suara Asli</span>
+          <span class="preset-desc">Tanpa gema & echo</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Kontrol Gema (Reverb) & Echo -->
+    <div class="two-col">
+      <!-- Panel Gema Ruangan (Reverb) -->
+      <section class="card">
+        <div class="section-header">
+          <h2>Gema Ruangan (Reverb)</h2>
+        </div>
+
+        <div class="input-group">
+          <label for="reverbType">Karakter Ruangan</label>
+          <select id="reverbType">
+            <option value="none">Tanpa Gema (Off)</option>
+            <option value="studio">Studio Kamar (Hangat)</option>
+            <option value="hall" selected>Aula Konser (Hall)</option>
+            <option value="church">Di dalam Gereja (Megah & Panjang)</option>
+            <option value="valley">Di Lembah (Pantulan Luas)</option>
+          </select>
+        </div>
+
+        <div class="slider-block">
+          <div class="row-between">
+            <label for="reverbMix">Takaran Gema</label>
+            <span id="reverbMixVal" class="value-badge">28%</span>
+          </div>
+          <input type="range" id="reverbMix" min="0" max="100" value="28" step="1" />
+        </div>
+      </section>
+
+      <!-- Panel Echo Vokal -->
+      <section class="card">
+        <div class="section-header">
+          <h2>Efek Echo Penyanyi</h2>
+        </div>
+
+        <div class="slider-block">
+          <div class="row-between">
+            <label for="echoMix">Volume Echo</label>
+            <span id="echoMixVal" class="value-badge">22%</span>
+          </div>
+          <input type="range" id="echoMix" min="0" max="100" value="22" step="1" />
+        </div>
+
+        <div class="slider-block">
+          <div class="row-between">
+            <label for="echoTime">Jeda Pantulan (Delay)</label>
+            <span id="echoTimeVal" class="value-badge">230 ms</span>
+          </div>
+          <input type="range" id="echoTime" min="80" max="550" value="230" step="10" />
+        </div>
+
+        <div class="slider-block">
+          <div class="row-between">
+            <label for="echoFeedback">Panjang Ulangan Echo</label>
+            <span id="echoFeedbackVal" class="value-badge">28%</span>
+          </div>
+          <input type="range" id="echoFeedback" min="0" max="65" value="28" step="1" />
+        </div>
+      </section>
+    </div>
+
+    <!-- Tone Vokal & Pengaturan Lanjutan -->
+    <section class="card">
+      <div class="section-header">
+        <h2>Karakter Vokal & Pengaturan Mic</h2>
+      </div>
+
+      <div class="two-col">
+        <div class="slider-block">
+          <div class="row-between">
+            <label for="bassGain">Bass Vokal (Hangat)</label>
+            <span id="bassGainVal" class="value-badge">+2 dB</span>
+          </div>
+          <input type="range" id="bassGain" min="-10" max="12" value="2" step="1" />
+        </div>
+
+        <div class="slider-block">
+          <div class="row-between">
+            <label for="trebleGain">Treble Vokal (Jernih)</label>
+            <span id="trebleGainVal" class="value-badge">+3 dB</span>
+          </div>
+          <input type="range" id="trebleGain" min="-10" max="12" value="3" step="1" />
+        </div>
+      </div>
+
+      <div class="toggles-row">
+        <label class="toggle-chip" title="Matikan saat menyanyi agar volume tidak naik-turun otomatis">
+          <input type="checkbox" id="agcToggle" />
+          <span>Auto-Gain Browser</span>
+        </label>
+        <label class="toggle-chip" title="Mengurangi suara kipas/desis ruangan">
+          <input type="checkbox" id="noiseToggle" checked />
+          <span>Peredam Desis</span>
+        </label>
+        <label class="toggle-chip" title="Aktifkan hanya jika suara mic terputus-putus saat speaker keras">
+          <input type="checkbox" id="aecToggle" />
+          <span>Echo Cancellation Browser</span>
+        </label>
+      </div>
+
+      <!-- Tes Rekam Singkat -->
+      <div class="test-bar">
+        <button id="testRecordBtn" class="btn btn-secondary" disabled>
+          🎧 Rekam Cek Suara (5 Detik)
+        </button>
+        <div id="playbackWrap" class="playback-wrap hidden">
+          <audio id="audioPlayback" controls></audio>
+        </div>
+      </div>
+    </section>
+
+    <!-- Panduan Singkat Sound System -->
+    <footer class="tips-box">
+      <strong>Tips Nyanyi ke Sound System:</strong>
+      <ul>
+        <li>Buka <strong>YouTube Karaoke</strong> di tab sebelah, lalu atur volume video YouTube sekitar 60%–80% agar menyatu dengan slider <strong>Volume Utama Mic</strong>.</li>
+        <li>Gunakan <strong>kabel AUX 3.5mm / RCA</strong> dari laptop ke speaker aktif (hindari Bluetooth agar suara tidak telat/delay).</li>
+        <li>Arahkan mikrofon membelakangi speaker dan tekan tombol <strong>Mute (M)</strong> saat jeda lagu untuk mencegah dengung (<em>feedback</em>).</li>
+      </ul>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
